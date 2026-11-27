@@ -19,9 +19,12 @@ jobs:
         pwsh -NoProfile -File ./build/Test-WindowsSdkInventory.ps1 -VerifyPackages
         pwsh -NoProfile -File ./build/Test-BrandedInstaller.ps1
         pwsh -NoProfile -File ./build/Test-PackagingInputs.ps1
-        # Unsigned MSIs: the base product plus one branded installer per edition. A vX.Y.Z[-rc.N] tag sets the version.
-        $release = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '1.2.1' }
-        $product = $release -replace '-.*$', ''
+        # Unsigned MSIs: the base product plus one branded installer per edition. The version is the reviewed source version
+        # (VersionPrefix in Directory.Build.props, read by Get-SourceVersion.ps1); a vX.Y.Z[-rc.N] tag names the release, and
+        # Build-Installer.ps1 refuses a tag whose X.Y.Z is not that source version.
+        $product = pwsh -NoProfile -File ./build/Get-SourceVersion.ps1
+        if ($LASTEXITCODE -ne 0 -or -not $product) { throw 'Cannot read the source version' }
+        $release = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { $product }
         pwsh -NoProfile -File ./build/Build-Installer.ps1 -ProductVersion $product -ReleaseVersion $release
         $installers = @('QqqPrintAgent')
         foreach ($folder in Get-ChildItem -LiteralPath editions -Directory | Sort-Object Name) {
